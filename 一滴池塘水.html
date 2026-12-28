@@ -1,0 +1,1714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<title>一滴池塘水 · A Drop of Pond Water</title>
+<style>
+  /* ============ 科研级极简 HUD ============ */
+  :root{
+    --ink:#dfe9f5; --ink-dim:#8fa3bb;
+    --glass:rgba(8,14,26,.58); --glass2:rgba(12,20,36,.72);
+    --line:rgba(120,200,255,.18);
+    --accent:#ffd27a; --accent2:#59e0ff;
+    --btn:rgba(20,32,54,.55);
+  }
+  body[data-mode="1"]{
+    --ink:#2a2620; --ink-dim:#7a7060;
+    --glass:rgba(255,250,238,.62); --glass2:rgba(255,252,244,.8);
+    --line:rgba(90,70,30,.22);
+    --accent:#8a5a20; --accent2:#1f6a8a;
+    --btn:rgba(255,250,238,.6);
+  }
+  body[data-mode="2"]{
+    --ink:#e8ecef; --ink-dim:#9aa4ad;
+    --glass:rgba(18,22,26,.58); --glass2:rgba(24,28,33,.75);
+    --line:rgba(200,215,225,.2);
+    --accent:#e8ecef; --accent2:#9fd8c8;
+    --btn:rgba(30,36,42,.55);
+  }
+  body[data-mode="3"]{
+    --ink:#d8e6ea; --ink-dim:#7e95a0;
+    --glass:rgba(6,10,14,.62); --glass2:rgba(10,16,22,.78);
+    --line:rgba(80,220,235,.2);
+    --accent:#e0b46a; --accent2:#43e0e8;
+    --btn:rgba(12,22,28,.6);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:100%;height:100%;overflow:hidden;background:#020409;}
+  body{font-family:"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;color:var(--ink);}
+  canvas{display:block;}
+  #app{position:fixed;inset:0;}
+
+  .hud{position:fixed;z-index:10;pointer-events:none;user-select:none;}
+  .hud button{pointer-events:auto;}
+
+  /* 左上：标题 + 层级 + 比例尺 */
+  #hud-tl{top:22px;left:26px;max-width:340px;}
+  #hud-tl h1{font-family:Georgia,"Noto Serif SC","Songti SC",serif;font-size:26px;font-weight:600;letter-spacing:2px;text-shadow:0 2px 14px rgba(0,0,0,.35);}
+  #hud-tl h1 small{display:block;font-family:"Segoe UI",sans-serif;font-size:10px;font-weight:400;letter-spacing:4px;color:var(--ink-dim);margin-top:4px;}
+  #level-chip{display:inline-flex;align-items:center;gap:8px;margin-top:14px;padding:6px 14px;border-radius:20px;
+    background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    font-size:13px;letter-spacing:1px;}
+  #level-dot{width:8px;height:8px;border-radius:50%;background:var(--accent2);box-shadow:0 0 10px var(--accent2);animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+  #scalebar{margin-top:12px;display:flex;flex-direction:column;gap:4px;}
+  #scale-line{height:0;border-bottom:2px solid var(--ink);position:relative;width:120px;opacity:.85;transition:width .25s ease;}
+  #scale-line::before,#scale-line::after{content:"";position:absolute;bottom:-2px;width:2px;height:8px;background:var(--ink);}
+  #scale-line::before{left:0;} #scale-line::after{right:0;}
+  #scale-label{font-size:11px;letter-spacing:1px;color:var(--ink-dim);}
+
+  /* 右上：FPS */
+  #hud-tr{top:24px;right:26px;text-align:right;font-size:11px;letter-spacing:2px;color:var(--ink-dim);}
+  #fps{display:block;font-size:13px;color:var(--ink);}
+  #fps::before{content:"●";color:var(--accent2);margin-right:6px;font-size:9px;}
+
+  /* 左下：模式与快捷操作 */
+  #hud-bl{bottom:26px;left:26px;display:flex;flex-direction:column;gap:10px;}
+  .btn-row{display:flex;gap:8px;flex-wrap:wrap;}
+  .hud button{font-family:inherit;font-size:12px;letter-spacing:1.5px;color:var(--ink);cursor:pointer;
+    padding:8px 16px;border-radius:20px;border:1px solid var(--line);background:var(--btn);
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:all .2s;}
+  .hud button:hover{border-color:var(--accent2);color:var(--accent2);transform:translateY(-1px);}
+  .hud button.active{background:var(--glass2);border-color:var(--accent);color:var(--accent);box-shadow:0 0 16px rgba(255,210,122,.15);}
+  body[data-mode="1"] .hud button.active{box-shadow:none;}
+
+  /* 底部提示 */
+  #hint{bottom:30px;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:2px;color:var(--ink-dim);
+    padding:8px 20px;border-radius:20px;background:var(--glass);border:1px solid var(--line);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);white-space:nowrap;}
+
+  /* 右侧毛玻璃档案卡 */
+  #card{position:fixed;z-index:20;top:50%;right:26px;width:302px;max-height:78vh;overflow-y:auto;
+    transform:translateY(-50%) translateX(130%);opacity:0;transition:transform .5s cubic-bezier(.2,.9,.25,1),opacity .4s;
+    background:var(--glass);border:1px solid var(--line);border-radius:16px;padding:24px 22px;
+    backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);
+    box-shadow:0 12px 48px rgba(0,0,0,.35);pointer-events:auto;}
+  #card.open{transform:translateY(-50%) translateX(0);opacity:1;}
+  #card::-webkit-scrollbar{width:4px;} #card::-webkit-scrollbar-thumb{background:var(--line);border-radius:2px;}
+  #card .tag{font-size:10px;letter-spacing:3px;color:var(--accent2);margin-bottom:10px;}
+  #card h2{font-family:Georgia,"Noto Serif SC",serif;font-size:24px;font-weight:600;letter-spacing:2px;}
+  #card .latin{font-style:italic;font-size:13px;color:var(--ink-dim);margin:4px 0 12px;}
+  #card .size{display:inline-block;font-size:11px;letter-spacing:1px;padding:4px 10px;border-radius:12px;
+    border:1px solid var(--line);color:var(--accent);margin-bottom:12px;}
+  #card p{font-size:12.5px;line-height:1.85;color:var(--ink);opacity:.92;}
+  #card .legend{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;}
+  #card .legend div{font-size:11.5px;line-height:2;color:var(--ink-dim);}
+  #card .legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;}
+  #card .actions{margin-top:16px;display:flex;flex-direction:column;gap:8px;}
+  #card .actions button{width:100%;text-align:center;}
+  #card .close{position:absolute;top:14px;right:14px;width:28px;height:28px;padding:0;border-radius:50%;
+    font-size:13px;line-height:1;border:1px solid var(--line);background:transparent;color:var(--ink-dim);cursor:pointer;}
+  #card .close:hover{color:var(--accent);border-color:var(--accent);}
+
+  /* 悬停标注 */
+  #tooltip{position:fixed;z-index:30;pointer-events:none;padding:5px 12px;border-radius:14px;font-size:12px;letter-spacing:1px;
+    background:var(--glass2);border:1px solid var(--line);color:var(--accent2);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);opacity:0;transition:opacity .15s;white-space:nowrap;}
+
+  /* 加载层 */
+  #loader{position:fixed;inset:0;z-index:100;background:#020409;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;transition:opacity .9s;}
+  #loader.hide{opacity:0;pointer-events:none;}
+  #loader .ring{width:54px;height:54px;border-radius:50%;border:2px solid rgba(90,220,255,.15);border-top-color:#59e0ff;animation:spin 1.1s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #loader h1{font-family:Georgia,"Noto Serif SC",serif;color:#dfe9f5;font-size:28px;letter-spacing:6px;font-weight:600;}
+  #loader p{color:#5f7a95;font-size:12px;letter-spacing:3px;}
+  @media (max-width:900px){
+    #hud-tl h1{font-size:20px;} #card{width:260px;right:14px;} #hint{bottom:96px;font-size:10px;}
+  }
+</style>
+</head>
+<body data-mode="0">
+<div id="app"></div>
+
+<div id="loader"><div class="ring"></div><h1>一滴池塘水</h1><p id="loader-msg">正在制备水样 · 初始化光学系统…</p></div>
+
+<header class="hud" id="hud-tl">
+  <h1>一滴池塘水<small>A DROP OF POND WATER · INTERACTIVE MICROVERSE</small></h1>
+  <div id="level-chip"><span id="level-dot"></span><span id="level-text">光学显微镜 · 40x</span></div>
+  <div id="scalebar"><div id="scale-line"></div><span id="scale-label">100 μm</span></div>
+</header>
+
+<div class="hud" id="hud-tr"><span id="fps">-- FPS</span><span id="obj-count"></span></div>
+
+<div class="hud" id="hud-bl">
+  <div class="btn-row" id="mode-row">
+    <button data-mode="0" class="active">暗场</button>
+    <button data-mode="1">明场</button>
+    <button data-mode="2">相差</button>
+    <button data-mode="3">电镜伪彩</button>
+  </div>
+  <div class="btn-row">
+    <button id="btn-reset">重置宏观视野</button>
+    <button id="btn-daphnia">直接锁定水蚤</button>
+  </div>
+</div>
+
+<div class="hud" id="hint">拖拽旋转 · 滚轮缩放 · 双击生物锁定并深入微观结构</div>
+
+<aside id="card"></aside>
+<div id="tooltip"></div>
+
+<script>
+  // CDN 加载失败兜底提示
+  window.__booted = false;
+  setTimeout(function(){
+    if(!window.__booted){
+      var m = document.getElementById('loader-msg');
+      if(m) m.textContent = 'Three.js 加载缓慢或失败 · 请检查网络连接后刷新';
+    }
+  }, 15000);
+</script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls }   from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer }  from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass }      from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass }      from 'three/addons/postprocessing/ShaderPass.js';
+import { BokehPass }       from 'three/addons/postprocessing/BokehPass.js';
+import { OutputPass }      from 'three/addons/postprocessing/OutputPass.js';
+
+/* ================================================================
+   0. 基础工具 / 全局状态
+================================================================ */
+const V3 = THREE.Vector3;
+const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
+const rand = (a,b)=>a+Math.random()*(b-a);
+const tmpV = new V3(), tmpV2 = new V3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4();
+const UP = new V3(0,1,0), FWD = new V3(0,0,1);
+
+// 全局共享 uniform：所有材质引用同一对象，一处更新全局生效
+const G = { uTime:{value:0}, uMode:{value:0} };   // uMode: 0暗场 1明场 2相差 3电镜
+
+const state = {
+  scene:'pond', level:1, modeTarget:0, prevMode:0,
+  locked:null, hover:null, transitioning:false, cooldown:0, mag:40
+};
+
+// 轻量补间系统（GSAP 风格）
+const tweens = [];
+const easeIO = k => k<0.5 ? 4*k*k*k : 1-Math.pow(-2*k+2,3)/2;
+function tween(dur, apply, done, ease=easeIO){ tweens.push({t:0,dur,apply,done,ease}); }
+function updateTweens(dt){
+  for(let i=0;i<tweens.length;i++){
+    const tw=tweens[i]; tw.t+=dt;
+    const k=clamp(tw.t/tw.dur,0,1);
+    tw.apply(tw.ease(k), k);
+    if(k>=1){ tweens.splice(i,1); i--; if(tw.done) tw.done(); }
+  }
+}
+
+/* ================================================================
+   1. 渲染器 / 相机 / 后处理管线
+================================================================ */
+let renderer;
+try{
+  renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+}catch(e){
+  document.getElementById('loader-msg').textContent = '当前环境不支持 WebGL';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 1600);
+camera.position.set(0, 14, 132);
+
+const pondScene = new THREE.Scene();
+const cellScene = new THREE.Scene();
+let activeScene = pondScene;
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.06;
+controls.rotateSpeed = 0.55; controls.zoomSpeed = 0.9;
+controls.screenSpacePanning = true;
+controls.minDistance = 5; controls.maxDistance = 240;
+controls.autoRotate = true; controls.autoRotateSpeed = 0.25;
+
+// 后处理：渲染 → 景深(Bokeh) → 辉光(Bloom) → 色散/暗角/扫描线 → 输出
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+const renderPass = new RenderPass(pondScene, camera);
+composer.addPass(renderPass);
+
+const bokehPass = new BokehPass(pondScene, camera, { focus:130, aperture:0.00012, maxblur:0.0085 });
+composer.addPass(bokehPass);
+
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.85, 0.55, 0.55);
+composer.addPass(bloomPass);
+
+// 终幕调色：镜头色散 + 暗角 + 胶片颗粒 + 电镜扫描线 + 跨尺度扫描线过渡
+const GradeShader = {
+  uniforms: {
+    tDiffuse:{value:null}, uTime:{value:0}, uCA:{value:0.0016}, uVig:{value:0.55},
+    uTrans:{value:0}, uTransPos:{value:0}, uGrain:{value:0.032}, uMode:G.uMode
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse;
+    uniform float uTime,uCA,uVig,uTrans,uTransPos,uGrain,uMode;
+    varying vec2 vUv;
+    float hash21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+    void main(){
+      vec2 uv=vUv; vec2 d=uv-0.5; float r2=dot(d,d);
+      vec3 col;
+      // 跨尺度过渡：焦外模糊增强
+      if(uTrans>0.003){
+        float rad=uTrans*0.012;
+        col  = texture2D(tDiffuse,uv).rgb*0.4;
+        col += texture2D(tDiffuse,uv+vec2(rad,0.0)).rgb*0.15;
+        col += texture2D(tDiffuse,uv-vec2(rad,0.0)).rgb*0.15;
+        col += texture2D(tDiffuse,uv+vec2(0.0,rad)).rgb*0.15;
+        col += texture2D(tDiffuse,uv-vec2(0.0,rad)).rgb*0.15;
+      } else {
+        col = texture2D(tDiffuse,uv).rgb;
+      }
+      // 镜头色散（边缘更强）
+      float ca=uCA*(0.35+r2*2.4)+uTrans*0.008;
+      col.r=mix(col.r,texture2D(tDiffuse,uv+d*ca).r,0.85);
+      col.b=mix(col.b,texture2D(tDiffuse,uv-d*ca).b,0.85);
+      // 暗角
+      col*=1.0-uVig*smoothstep(0.12,0.72,r2);
+      // 各光学模式的轻微色偏
+      float bw=clamp(uMode,0.0,1.0), pw=clamp(uMode-1.0,0.0,1.0), ew=clamp(uMode-2.0,0.0,1.0);
+      col=mix(col,col*vec3(1.03,1.0,0.94),bw*0.6);
+      col=mix(col,col*vec3(0.95,1.0,1.02),pw*0.5);
+      col=mix(col,col*vec3(0.92,1.0,1.06)+vec3(0.0,0.008,0.012),ew*0.7);
+      // 电镜常驻扫描线
+      col*=1.0-ew*0.05*(0.5+0.5*sin(uv.y*900.0+uTime*8.0));
+      // 过渡扫描线 +  sweeping 亮线
+      if(uTrans>0.003){
+        col*=1.0-0.3*uTrans*(0.5+0.5*sin(uv.y*700.0-uTime*40.0));
+        float line=1.0-smoothstep(0.0,0.03,abs(uv.y-uTransPos));
+        col+=vec3(0.35,0.85,1.0)*line*uTrans*1.2;
+      }
+      // 胶片颗粒
+      col+=(hash21(uv*vec2(1920.0,1080.0)+fract(uTime)*7.0)-0.5)*uGrain;
+      gl_FragColor=vec4(col,1.0);
+    }`
+};
+const gradePass = new ShaderPass(GradeShader);
+composer.addPass(gradePass);
+composer.addPass(new OutputPass());
+
+/* ================================================================
+   2. GLSL 公共片段：Simplex 噪声 / 值噪声 / 通用顶点
+================================================================ */
+// Ashima 3D Simplex Noise（变形虫伪足驱动）
+const NOISE_GLSL = /* glsl */`
+vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1.0/6.0,1.0/3.0); const vec4 D=vec4(0.0,0.5,1.0,2.0);
+  vec3 i=floor(v+dot(v,C.yyy)); vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz); vec3 l=1.0-g; vec3 i1=min(g.xyz,l.zxy); vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx; vec3 x2=x0-i2+C.yyy; vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+  float n_=0.142857142857; vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.0*floor(p*ns.z*ns.z);
+  vec4 x_=floor(j*ns.z); vec4 y_=floor(j-7.0*x_);
+  vec4 x=x_*ns.x+ns.yyyy; vec4 y=y_*ns.x+ns.yyyy; vec4 h=1.0-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy); vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.0+1.0; vec4 s1=floor(b1)*2.0+1.0; vec4 sh=-step(h,vec4(0.0));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy; vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x); vec3 p1=vec3(a0.zw,h.y); vec3 p2=vec3(a1.xy,h.z); vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x; p1*=norm.y; p2*=norm.z; p3*=norm.w;
+  vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0); m=m*m;
+  return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}`;
+
+// 廉价 3D 值噪声（片元内部颗粒 / 电镜微表面凹凸）
+const VNOISE_GLSL = /* glsl */`
+float hash31(vec3 p){ p=fract(p*0.3183099+vec3(0.1,0.2,0.3)); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float vnoise(vec3 p){
+  vec3 i=floor(p); vec3 f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(
+    mix(mix(hash31(i),hash31(i+vec3(1.0,0.0,0.0)),f.x),
+        mix(hash31(i+vec3(0.0,1.0,0.0)),hash31(i+vec3(1.0,1.0,0.0)),f.x),f.y),
+    mix(mix(hash31(i+vec3(0.0,0.0,1.0)),hash31(i+vec3(1.0,0.0,1.0)),f.x),
+        mix(hash31(i+vec3(0.0,1.0,1.0)),hash31(i+vec3(1.0,1.0,1.0)),f.x),f.y),f.z);
+}`;
+
+// 通用生物顶点：实例化 + 可选噪声形变(变形虫) / 鞭毛波动 / 肠道蠕动
+const BIO_VERT = /* glsl */`
+uniform float uTime,uNoiseAmp,uNoiseFreq,uNoiseSpeed;
+varying vec3 vN,vW; varying vec2 vUv; varying float vNz;
+${NOISE_GLSL}
+void main(){
+  vec3 p=position; vec3 n=normal; vNz=0.0;
+  #ifdef USE_NOISE
+    float tt=uTime*uNoiseSpeed;
+    float n0=snoise(p*uNoiseFreq+tt);
+    p+=n*n0*uNoiseAmp;
+    float e=0.3; vec3 gp;
+    gp.x=snoise((p+vec3(e,0.0,0.0))*uNoiseFreq+tt)-snoise((p-vec3(e,0.0,0.0))*uNoiseFreq+tt);
+    gp.y=snoise((p+vec3(0.0,e,0.0))*uNoiseFreq+tt)-snoise((p-vec3(0.0,e,0.0))*uNoiseFreq+tt);
+    gp.z=snoise((p+vec3(0.0,0.0,e))*uNoiseFreq+tt)-snoise((p-vec3(0.0,0.0,e))*uNoiseFreq+tt);
+    n=normalize(n-gp*uNoiseAmp*0.9);
+    vNz=n0;
+  #endif
+  #ifdef USE_FLAG
+    float w=uv.x;
+    p.x+=sin(w*13.0-uTime*16.0)*0.30*w;
+    p.z+=cos(w*10.0-uTime*16.0)*0.22*w;
+  #endif
+  #ifdef USE_GUT
+    p+=normal*(sin(uv.x*18.0-uTime*4.5)*0.04);
+  #endif
+  vec4 mp=vec4(p,1.0);
+  #ifdef USE_INSTANCING
+    mp=instanceMatrix*mp;
+    n=mat3(instanceMatrix)*n;
+  #endif
+  vec4 wp=modelMatrix*mp;
+  vW=wp.xyz;
+  vN=normalize(mat3(modelMatrix)*n);
+  vUv=uv;
+  gl_Position=projectionMatrix*viewMatrix*wp;
+}`;
+
+// 果冻质感片元：菲涅尔边缘光 + SSS 近似(包裹光照+背透射) + 内部颗粒 + 四种光学模式
+const BIO_FRAG = /* glsl */`
+uniform vec3 uColor,uRim;
+uniform float uOpacity,uFres,uSSS,uFade,uHighlight,uTime,uMode;
+varying vec3 vN,vW; varying vec2 vUv; varying float vNz;
+${VNOISE_GLSL}
+void main(){
+  vec3 N=normalize(vN); vec3 V=normalize(cameraPosition-vW);
+  float ndv=abs(dot(N,V));
+  float fres=pow(1.0-ndv,uFres);
+  vec3 L=normalize(vec3(0.45,0.85,0.5));
+  float wrap=clamp((dot(N,L)+0.6)/1.6,0.0,1.0);                 // wrap lighting
+  float trans=pow(clamp(dot(V,-(L-N*0.45)),0.0,1.0),2.2)*uSSS;  // 次表面背透射
+  float g=vnoise(vW*2.6+vec3(0.0,uTime*0.15,0.0));              // 细胞质颗粒
+  float bw=clamp(uMode,0.0,1.0), pw=clamp(uMode-1.0,0.0,1.0), ew=clamp(uMode-2.0,0.0,1.0);
+  // 暗场：金/青散射边缘光；明场：染色深色；相差：白色浮雕光晕
+  vec3 darkRim=mix(vec3(1.0,0.78,0.35),vec3(0.35,0.9,1.0),0.5+0.5*sin(vW.x*0.35+vW.y*0.27+vW.z*0.31));
+  vec3 rim=mix(mix(mix(darkRim,vec3(0.55,0.4,0.25),bw),vec3(0.92,0.96,1.0),pw),vec3(0.3,0.9,0.95),ew);
+  float rimK=mix(mix(mix(1.7,0.4,bw),2.3,pw),1.4,ew);
+  vec3 col=uColor*(0.3+0.7*wrap)+uColor*g*0.22+uColor*trans*0.9+rim*fres*rimK;
+  float halo=smoothstep(0.02,0.22,ndv)*(1.0-smoothstep(0.22,0.55,ndv));
+  col+=vec3(0.85,0.9,0.95)*halo*pw*0.8;
+  col=mix(col,uColor*0.15+vec3(0.04,0.025,0.01),bw*0.9);   // 明场：高对比染色
+  col=mix(col,vec3(0.22,0.25,0.27),pw*0.5);               // 相差：暗体+白色浮雕光晕
+  col+=uRim*uHighlight*0.9+vec3(0.2)*uHighlight;
+  float baseA=mix(0.4+0.6*fres,0.9+0.1*fres,bw);
+  float alpha=uOpacity*baseA+trans*0.12+uHighlight*0.12;
+  alpha*=mix(1.0,4.5,bw);
+  alpha*=1.0+0.5*pw;
+  float df=1.0-smoothstep(70.0,240.0,length(cameraPosition-vW)); // 空气透视
+  alpha*=mix(mix(0.3,1.0,df),mix(0.75,1.0,df),bw);
+  gl_FragColor=vec4(col,clamp(alpha*uFade,0.0,0.95));
+}`;
+
+// 纤毛壳片元（草履虫）：异时波驱动的纤毛闪烁 fringe
+const CILIA_FRAG = /* glsl */`
+uniform float uTime,uOpacity,uMode;
+varying vec3 vN,vW; varying vec2 vUv;
+void main(){
+  vec3 N=normalize(vN); vec3 V=normalize(cameraPosition-vW);
+  float fres=pow(1.0-abs(dot(N,V)),1.8);
+  float wave=sin(vUv.x*80.0-uTime*16.0+sin(vUv.y*20.0)*1.5);
+  float hairs=smoothstep(0.55,0.95,sin(vUv.y*260.0+wave*2.0));
+  float flick=0.55+0.45*sin(uTime*24.0+vUv.x*120.0+vUv.y*40.0);
+  float a=hairs*flick*(0.18+0.5*fres)*uOpacity;
+  vec3 col=mix(vec3(0.5,0.85,1.0),vec3(1.0,0.85,0.5),0.5+0.5*sin(vW.y*0.5));
+  float bw=clamp(uMode,0.0,1.0);
+  col=mix(col,vec3(0.3,0.25,0.2),bw*0.7);
+  a*=mix(1.0,1.8,bw);
+  gl_FragColor=vec4(col*(0.6+fres),a);
+}`;
+
+// 玻璃质感片元（硅藻/气泡）：高光 + 程序化孔纹/纹饰
+const GLASS_FRAG = /* glsl */`
+uniform vec3 uColor; uniform float uTime,uMode,uKind,uOpacity;
+varying vec3 vN,vW; varying vec2 vUv;
+void main(){
+  vec3 N=normalize(vN); vec3 V=normalize(cameraPosition-vW);
+  float fres=pow(1.0-abs(dot(N,V)),2.0);
+  vec3 L=normalize(vec3(0.45,0.85,0.5));
+  float spec=pow(max(dot(reflect(-L,N),V),0.0),64.0);
+  float pat;
+  if(uKind<0.5){ // 小环藻：辐射孔纹
+    vec2 c=vUv-0.5; float r=length(c)*2.0;
+    pat=1.0-smoothstep(0.2,0.35,abs(fract(r*9.0)-0.5));
+  } else {       // 舟形藻：平行纹饰
+    pat=smoothstep(0.42,0.46,abs(fract(vUv.x*48.0)-0.5));
+  }
+  vec3 col=uColor*(0.15+fres*1.1)+vec3(1.0)*spec*0.7+uColor*pat*0.25;
+  float alpha=(0.1+fres*0.5+pat*0.08)*uOpacity;
+  float bw=clamp(uMode,0.0,1.0);
+  col=mix(col,col*0.45,bw*0.7); alpha*=mix(1.0,3.0,bw);
+  gl_FragColor=vec4(col,clamp(alpha,0.0,0.9));
+}`;
+
+// 电镜伪彩片元：微表面凹凸 + 边缘高光 + 能量脉冲
+const EM_FRAG = /* glsl */`
+uniform vec3 uColor,uEdge;
+uniform float uOpacity,uTime,uHighlight,uBump;
+varying vec3 vN,vW; varying vec2 vUv;
+${VNOISE_GLSL}
+void main(){
+  vec3 N=normalize(vN); vec3 V=normalize(cameraPosition-vW);
+  vec3 p=vW*5.0;
+  vec3 grad=vec3(
+    vnoise(p+vec3(0.15,0.0,0.0))-vnoise(p-vec3(0.15,0.0,0.0)),
+    vnoise(p+vec3(0.0,0.15,0.0))-vnoise(p-vec3(0.0,0.15,0.0)),
+    vnoise(p+vec3(0.0,0.0,0.15))-vnoise(p-vec3(0.0,0.0,0.15)));
+  N=normalize(N+grad*uBump);
+  float ndv=abs(dot(N,V)); float fres=pow(1.0-ndv,2.4);
+  vec3 L=normalize(vec3(0.4,0.8,0.55));
+  float wrap=clamp((dot(N,L)+0.5)/1.5,0.0,1.0);
+  float spec=pow(max(dot(reflect(-L,N),V),0.0),48.0);
+  float pulse=0.5+0.5*sin(uTime*2.2+vW.x*0.8);
+  vec3 col=uColor*(0.22+0.55*wrap)+uEdge*fres*1.5+vec3(0.9,0.95,1.0)*spec*0.55+uColor*pulse*0.12;
+  col+=uEdge*uHighlight*1.2;
+  float alpha=uOpacity+fres*0.35+uHighlight*0.15;
+  gl_FragColor=vec4(col,clamp(alpha,0.0,0.96));
+}`;
+
+// 通用粒子：GPU 布朗运动 / 漩涡（纤毛冠）
+const POINTS_VERT = /* glsl */`
+uniform float uTime,uSize,uDrift;
+attribute float aSeed; attribute float aSize;
+varying float vSeed;
+void main(){
+  vSeed=aSeed;
+  vec3 p=position;
+  float t=uTime*0.35+aSeed*137.0;
+  p+=vec3(sin(t*1.3+aSeed*7.0),cos(t*1.7+aSeed*3.0),sin(t*1.1+aSeed*11.0))*uDrift;
+  p+=vec3(sin(t*4.3+aSeed),cos(t*3.9+aSeed*2.0),sin(t*4.7+aSeed*3.0))*uDrift*0.25;
+  #ifdef USE_SWIRL
+    float ang=uTime*(2.5+aSeed*2.0)+aSeed*6.2831;
+    float ca=cos(ang),sa=sin(ang);
+    p.xz=mat2(ca,-sa,sa,ca)*p.xz;
+    p.y+=sin(uTime*3.0+aSeed*20.0)*0.06;
+  #endif
+  vec4 mv=modelViewMatrix*vec4(p,1.0);
+  gl_PointSize=clamp(aSize*uSize*(160.0/max(0.1,-mv.z)),1.0,90.0);
+  gl_Position=projectionMatrix*mv;
+}`;
+const POINTS_FRAG = /* glsl */`
+uniform vec3 uColA,uColB; uniform float uAlpha,uTime,uMode;
+varying float vSeed;
+void main(){
+  float d=length(gl_PointCoord-0.5);
+  float a=(1.0-smoothstep(0.08,0.5,d))*uAlpha;
+  vec3 col=mix(uColA,uColB,fract(vSeed*7.31));
+  col*=0.75+0.25*sin(uTime*2.0+vSeed*40.0);
+  float bw=clamp(uMode,0.0,1.0);
+  col=mix(col,col*0.3,bw);   // 明场下悬浮颗粒转为暗色杂质而非 additive  glare
+  a*=mix(1.0,0.5,bw);
+  gl_FragColor=vec4(col,a);
+}`;
+
+/* ================================================================
+   3. 材质工厂
+================================================================ */
+function bioMat(o={}){
+  const mat = new THREE.ShaderMaterial({
+    uniforms:{
+      uTime:G.uTime, uMode:G.uMode,
+      uColor:{value:new THREE.Color(o.color??0x88ccff)},
+      uRim:{value:new THREE.Color(o.rim??0xffcc66)},
+      uOpacity:{value:o.opacity??0.32},
+      uFres:{value:o.fres??2.6},
+      uSSS:{value:o.sss??0.7},
+      uFade:{value:o.fade??1},
+      uHighlight:{value:0},
+      uNoiseAmp:{value:o.noiseAmp??0},
+      uNoiseFreq:{value:o.noiseFreq??0.8},
+      uNoiseSpeed:{value:o.noiseSpeed??0.4}
+    },
+    vertexShader:BIO_VERT, fragmentShader:BIO_FRAG,
+    transparent:true, depthWrite:false, side:o.side??THREE.FrontSide
+  });
+  if(o.noiseAmp) mat.defines.USE_NOISE='';
+  if(o.flag) mat.defines.USE_FLAG='';
+  if(o.gut) mat.defines.USE_GUT='';
+  return mat;
+}
+function ciliaMat(){
+  return new THREE.ShaderMaterial({
+    uniforms:{ uTime:G.uTime, uMode:G.uMode, uOpacity:{value:0.85},
+      uNoiseAmp:{value:0},uNoiseFreq:{value:1},uNoiseSpeed:{value:0} },
+    vertexShader:BIO_VERT, fragmentShader:CILIA_FRAG,
+    transparent:true, depthWrite:false, side:THREE.DoubleSide
+  });
+}
+function glassMat(color, kind, opacity=1){
+  return new THREE.ShaderMaterial({
+    uniforms:{ uTime:G.uTime, uMode:G.uMode, uColor:{value:new THREE.Color(color)},
+      uKind:{value:kind}, uOpacity:{value:opacity},
+      uNoiseAmp:{value:0},uNoiseFreq:{value:1},uNoiseSpeed:{value:0} },
+    vertexShader:BIO_VERT, fragmentShader:GLASS_FRAG,
+    transparent:true, depthWrite:false, side:THREE.DoubleSide
+  });
+}
+function emMat(color, edge, opacity=0.55, bump=0.6){
+  return new THREE.ShaderMaterial({
+    uniforms:{ uTime:G.uTime, uColor:{value:new THREE.Color(color)}, uEdge:{value:new THREE.Color(edge)},
+      uOpacity:{value:opacity}, uHighlight:{value:0}, uBump:{value:bump},
+      uNoiseAmp:{value:0},uNoiseFreq:{value:1},uNoiseSpeed:{value:0} },
+    vertexShader:BIO_VERT, fragmentShader:EM_FRAG,
+    transparent:true, depthWrite:false, side:THREE.DoubleSide
+  });
+}
+function pointsMat(colA, colB, size, drift, alpha, swirl=false){
+  const m = new THREE.ShaderMaterial({
+    uniforms:{ uTime:G.uTime, uMode:G.uMode, uColA:{value:new THREE.Color(colA)}, uColB:{value:new THREE.Color(colB)},
+      uSize:{value:size}, uDrift:{value:drift}, uAlpha:{value:alpha} },
+    vertexShader:POINTS_VERT, fragmentShader:POINTS_FRAG,
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending
+  });
+  if(swirl) m.defines.USE_SWIRL='';
+  return m;
+}
+function makePoints(count, fill, mat){
+  const pos=new Float32Array(count*3), seed=new Float32Array(count), size=new Float32Array(count);
+  for(let i=0;i<count;i++){ const p=fill(i); pos.set([p.x,p.y,p.z],i*3); seed[i]=Math.random(); size[i]=rand(0.5,1.6); }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('aSeed',new THREE.BufferAttribute(seed,1));
+  geo.setAttribute('aSize',new THREE.BufferAttribute(size,1));
+  const pts=new THREE.Points(geo,mat); pts.frustumCulled=false;
+  return pts;
+}
+
+/* ================================================================
+   4. 背景穹顶（程序化渐变 + 噪声微光）
+================================================================ */
+function makeDome(isCell){
+  const mat = new THREE.ShaderMaterial({
+    uniforms:{ uTime:G.uTime, uMode:G.uMode },
+    vertexShader:/* glsl */`
+      varying vec3 vDir;
+      void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: isCell ? /* glsl */`
+      uniform float uTime; varying vec3 vDir;
+      ${VNOISE_GLSL}
+      void main(){
+        vec3 nd=normalize(vDir); float h=nd.y*0.5+0.5;
+        vec3 col=mix(vec3(0.004,0.005,0.007),vec3(0.015,0.02,0.028),h);
+        col+=vec3(0.0,0.02,0.025)*pow(1.0-abs(nd.y),3.0);
+        col+=vec3(0.004,0.008,0.012)*vnoise(nd*4.0+uTime*0.03);
+        gl_FragColor=vec4(col,1.0);
+      }` : /* glsl */`
+      uniform float uTime,uMode; varying vec3 vDir;
+      ${VNOISE_GLSL}
+      void main(){
+        vec3 nd=normalize(vDir); float h=nd.y*0.5+0.5;
+        float c=vnoise(nd*3.0+uTime*0.05);
+        vec3 dark=mix(vec3(0.0012,0.003,0.009),vec3(0.004,0.016,0.038),h);
+        dark+=vec3(0.007,0.02,0.035)*pow(1.0-abs(nd.y),3.0)*0.6;
+        dark+=vec3(0.004,0.012,0.02)*c*0.5;
+        vec3 bright=mix(vec3(0.82,0.74,0.55),vec3(0.93,0.88,0.72),h);
+        bright+=vec3(0.03,0.02,0.0)*c;
+        vec3 phase=mix(vec3(0.08,0.09,0.10),vec3(0.18,0.20,0.22),h);
+        phase+=vec3(0.02)*c;
+        float bw=clamp(uMode,0.0,1.0), pw=clamp(uMode-1.0,0.0,1.0);
+        vec3 col=mix(mix(dark,bright,bw),phase,pw);
+        gl_FragColor=vec4(col,1.0);
+      }`,
+    side:THREE.BackSide, depthWrite:false
+  });
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(700,32,24),mat);
+  dome.renderOrder=-10; dome.frustumCulled=false;
+  return dome;
+}
+pondScene.add(makeDome(false));
+cellScene.add(makeDome(true));
+pondScene.add(new THREE.AmbientLight(0xffffff,0.5));
+cellScene.add(new THREE.AmbientLight(0xffffff,0.5));
+
+/* ================================================================
+   5. 科普档案数据
+================================================================ */
+const SPECIES = {
+  daphnia:{name:'水蚤',latin:'Daphnia pulex',size:'0.5 – 3 mm',tag:'甲壳纲 · 枝角目',
+    desc:'俗称"鱼虫"。半透明双瓣甲壳包裹全身，靠第二对分叉触角划水做跳跃式游动。透壳可见跳动的背侧心脏、弯曲的绿色消化道与育儿囊中的胚胎，是淡水生态的关键指示物种。'},
+  paramecium:{name:'草履虫',latin:'Paramecium caudatum',size:'180 – 300 μm',tag:'纤毛虫门',
+    desc:'鞋底形单细胞生物，周身数千根纤毛以异时波协调摆动，推动虫体螺旋前进。两端可见伸缩泡周期性收缩，负责渗透压调节。'},
+  amoeba:{name:'变形虫',latin:'Amoeba proteus',size:'200 – 600 μm',tag:'肉足虫门',
+    desc:'没有固定形状，细胞质流动驱动伪足不断伸出与回缩，以吞噬作用取食。颗粒状内质中可见细胞核与食物泡。'},
+  rotifer:{name:'轮虫',latin:'Rotaria rotatoria',size:'100 – 500 μm',tag:'轮虫动物门',
+    desc:'头端纤毛冠高速旋转如转轮，制造水流漩涡滤食细菌与藻类。透明喇叭状躯干可收缩，足端具趾。'},
+  volvox:{name:'团藻',latin:'Volvox aureus',size:'300 – 600 μm（群体）',tag:'绿藻门 · 群体藻',
+    desc:'数百个衣藻型细胞嵌于胶质球壳表面，协同摆动鞭毛使群体缓慢自转。母体内可见数个更小的子群体，成熟后破壁而出。'},
+  diatom:{name:'硅藻',latin:'Navicula / Cyclotella sp.',size:'20 – 200 μm',tag:'硅藻门',
+    desc:'细胞壁由二氧化硅构成，如玻璃微雕：舟形藻两侧对称具纹饰，小环藻辐射对称具孔纹。是水体初级生产力的主力。'},
+  euglena:{name:'眼虫',latin:'Euglena viridis',size:'40 – 150 μm',tag:'眼虫门',
+    desc:'兼具动植物特征：叶绿体行光合作用，红色眼点感光，前端鞭毛摆动驱动螺旋游动，无光时可异养。'}
+};
+const ORGANS = {
+  heart:{name:'心脏',latin:'Dorsal heart',size:'≈ 120 μm',tag:'器官 · 循环系统',
+    desc:'位于背侧后端的单一管状心脏，搏动频率约 3–5 Hz，推动血淋巴在开放循环中流动，为组织供氧。'},
+  eye:{name:'复眼',latin:'Compound eye',size:'≈ 80 μm',tag:'器官 · 感觉系统',
+    desc:'由数十个小眼晶体阵列汇聚而成，感光明暗与运动；头部腹侧另有一枚单眼。'},
+  gut:{name:'消化道',latin:'Digestive tract',size:'≈ 600 μm',tag:'器官 · 消化系统',
+    desc:'弯曲的绿色肠道，以蠕动波推送食物颗粒；滤食藻类与有机碎屑，是能量摄入的核心通道。'},
+  brood:{name:'育儿囊胚胎',latin:'Brood pouch embryos',size:'每囊 5 – 20 枚',tag:'器官 · 生殖系统',
+    desc:'背侧育儿囊内的孤雌生殖卵，发育为幼蚤后破囊释放；环境恶化时转为产生休眠卵。'}
+};
+const ORGANELLES = {
+  membrane:{name:'细胞膜',latin:'Plasma membrane',size:'≈ 7 – 8 nm 厚',tag:'细胞器 · 边界',
+    desc:'磷脂双分子层构成流动镶嵌边界，膜蛋白镶嵌其中，控制物质进出并传递信号。'},
+  nucleus:{name:'细胞核',latin:'Nucleus',size:'≈ 5 – 10 μm',tag:'细胞器 · 调控中心',
+    desc:'双层核膜上分布核孔复合体，染色质丝储存遗传信息，是细胞的调控中心。'},
+  mito:{name:'线粒体',latin:'Mitochondrion',size:'0.5 – 2 μm',tag:'细胞器 · 能量工厂',
+    desc:'内膜向内折叠形成嵴，氧化磷酸化在此合成 ATP，微弱能量脉冲沿嵴膜流动。'},
+  rer:{name:'粗面内质网',latin:'Rough ER',size:'囊腔宽 ≈ 20 – 30 nm',tag:'细胞器 · 合成车间',
+    desc:'层叠膜囊表面附着核糖体，负责蛋白质合成与初加工，与核膜相连。'},
+  golgi:{name:'高尔基体',latin:'Golgi apparatus',size:'≈ 1 – 3 μm',tag:'细胞器 · 分选中心',
+    desc:'扁平囊泡堆叠，对蛋白质进行修饰、分选与包装，出芽形成运输小泡。'},
+  cyto:{name:'细胞骨架',latin:'Cytoskeleton',size:'微管直径 ≈ 25 nm',tag:'细胞器 · 结构网络',
+    desc:'微管与微丝构成三维网络，维持形态并作为马达蛋白的运输轨道。'}
+};
+
+/* ================================================================
+   6. 微生物建模 + 自主游动 AI（Level 1 池塘场景）
+================================================================ */
+const organisms = [];      // 所有可锁定生物
+const organismRoots = [];  // 双击拾取根节点
+const heroOrganMeshes = []; // Level 2 器官悬停拾取
+let hero = null;
+
+function registerOrganism(group, info, update){
+  group.userData.info = info;
+  group.userData.isOrganismRoot = true;
+  group.traverse(o=>{ o.userData.root = group; });
+  organisms.push({group, update});
+  organismRoots.push(group);
+  pondScene.add(group);
+  return group;
+}
+function scatter(g, rMin=18, rMax=46){
+  const a=Math.random()*Math.PI*2, r=rand(rMin,rMax);
+  g.position.set(Math.cos(a)*r, rand(-22,22), Math.sin(a)*r);
+}
+function steerToCenter(pos, vel, k){
+  const d=pos.length();
+  if(d>48) vel.addScaledVector(tmpV.copy(pos).normalize(), -k*(d-48));
+  pos.y=clamp(pos.y,-32,32);
+}
+
+/* ---- 6.1 水蚤（核心主角）：双瓣甲壳 + 分叉触角 + 内部器官 ---- */
+function buildDaphnia(detail=true){
+  const g=new THREE.Group();
+  // 甲壳轮廓（Lathe 旋转体 → z 向压扁成双瓣）
+  const profile=[[0.02,-2.7],[0.45,-2.35],[0.95,-1.7],[1.3,-0.8],[1.42,0.1],[1.32,0.9],[1.05,1.55],[0.72,2.0],[0.42,2.35],[0.16,2.6],[0.02,2.68]]
+    .map(p=>new THREE.Vector2(p[0],p[1]));
+  const shellGeo=new THREE.LatheGeometry(profile,48); shellGeo.scale(1,1,0.62);
+  const shellMat=bioMat({color:0x9fd8e8,rim:0xffd27a,opacity:0.28,fres:2.4,sss:0.9,side:THREE.DoubleSide});
+  const shell=new THREE.Mesh(shellGeo,shellMat); shell.renderOrder=6; g.add(shell);
+  // 尾部棘刺
+  const spine=new THREE.Mesh(new THREE.ConeGeometry(0.07,1.5,8),shellMat);
+  spine.position.set(0,-3.25,-0.12); spine.rotation.x=2.9; spine.renderOrder=6; g.add(spine);
+  // 复眼（黑色晶体 + 小眼阵列）
+  const eyeGroup=new THREE.Group(); eyeGroup.position.set(0,2.05,0.42);
+  const eyeMat=bioMat({color:0x11151c,rim:0x66ccff,opacity:0.95,fres:3,sss:0});
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(0.3,24,16),eyeMat); eye.renderOrder=4; eyeGroup.add(eye);
+  if(detail){
+    const lensGeo=new THREE.SphereGeometry(0.055,8,6);
+    const lensMat=bioMat({color:0x1d2733,rim:0x9fe8ff,opacity:0.9,fres:2.2,sss:0.2});
+    const lenses=new THREE.InstancedMesh(lensGeo,lensMat,64);
+    for(let i=0;i<64;i++){
+      const y=1-(i/63)*1.4, r=Math.sqrt(Math.max(0,1-y*y)), th=i*2.39996;
+      tmpV.set(Math.cos(th)*r*0.6, y*0.8, Math.abs(Math.sin(th)*r)*0.9+0.3).normalize().multiplyScalar(0.29);
+      tmpM.makeTranslation(tmpV.x,tmpV.y,tmpV.z); lenses.setMatrixAt(i,tmpM);
+    }
+    lenses.renderOrder=5; eyeGroup.add(lenses);
+    eyeGroup.userData.info=ORGANS.eye; eyeGroup.userData.highlightMat=eyeMat;
+    heroOrganMeshes.push(eyeGroup);
+  }
+  g.add(eyeGroup);
+  // 分叉游泳触角
+  function antenna(side){
+    const a=new THREE.Group(); a.position.set(side*0.55,1.35,0.25);
+    const mat=bioMat({color:0xbfe8f0,rim:0xffd27a,opacity:0.4,fres:2.2,sss:0.6});
+    const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.09,1.5,8),mat);
+    arm.position.set(side*0.5,-0.3,0); arm.rotation.z=side*1.0; arm.renderOrder=5; a.add(arm);
+    for(let b=0;b<2;b++){
+      const curve=new THREE.CatmullRomCurve3([
+        new V3(side*0.9,-0.6,0), new V3(side*(1.3+b*0.3),-1.1-b*0.3,0.25-b*0.4), new V3(side*(1.7+b*0.4),-1.7-b*0.4,0.4-b*0.7)]);
+      const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,12,0.03,6),mat); tube.renderOrder=5; a.add(tube);
+      for(let s=0;s<4;s++){
+        const seta=new THREE.Mesh(new THREE.ConeGeometry(0.015,0.5,4),mat);
+        const p=curve.getPoint(0.3+s*0.2);
+        seta.position.copy(p); seta.rotation.z=side*(0.8+s*0.2); seta.renderOrder=5; a.add(seta);
+      }
+    }
+    return a;
+  }
+  const antL=antenna(-1), antR=antenna(1); g.add(antL,antR);
+
+  const organs={};
+  if(detail){
+    // 心脏：背侧快速搏动
+    const heartMat=bioMat({color:0xff6a5a,rim:0xff9a7a,opacity:0.55,fres:2,sss:1});
+    const heart=new THREE.Mesh(new THREE.SphereGeometry(0.24,16,12),heartMat);
+    heart.position.set(0,0.95,-0.62); heart.renderOrder=3; g.add(heart);
+    heart.userData.info=ORGANS.heart; heart.userData.highlightMat=heartMat;
+    organs.heart=heart; heroOrganMeshes.push(heart);
+    // 消化道：绿色弯曲管 + 蠕动（USE_GUT）
+    const gutCurve=new THREE.CatmullRomCurve3([
+      new V3(0,1.5,0.25),new V3(0.2,0.7,0.15),new V3(-0.15,-0.2,0.05),new V3(0.05,-1.2,-0.05),new V3(0,-2.2,0.1)]);
+    const gutMat=bioMat({color:0x4fae5c,rim:0x9affb0,opacity:0.6,fres:2.2,sss:0.8,gut:true});
+    const gut=new THREE.Mesh(new THREE.TubeGeometry(gutCurve,48,0.17,10),gutMat);
+    gut.renderOrder=3; g.add(gut);
+    gut.userData.info=ORGANS.gut; gut.userData.highlightMat=gutMat;
+    organs.gut=gut; heroOrganMeshes.push(gut);
+    // 育儿囊胚胎
+    const eggMat=bioMat({color:0xe8b45a,rim:0xffe0a0,opacity:0.5,fres:2,sss:0.9});
+    const brood=new THREE.Group(); brood.userData.info=ORGANS.brood; brood.userData.highlightMat=eggMat;
+    for(let i=0;i<5;i++){
+      const egg=new THREE.Mesh(new THREE.SphereGeometry(0.19,14,10),eggMat);
+      egg.position.set(rand(-0.1,0.1), -0.1-i*0.34, -0.62+Math.sin(i*1.7)*0.08);
+      egg.renderOrder=3; brood.add(egg);
+    }
+    g.add(brood); organs.brood=brood; heroOrganMeshes.push(brood);
+  }
+
+  // 跳跃式游动 AI：触角周期性划水 → 脉冲推进 → 阻力沉降
+  const ai={ vel:new V3(), yaw:Math.random()*6.28, phase:Math.random(), kicked:false, seed:Math.random()*10 };
+  const update=(dt,t)=>{
+    ai.phase+=dt*1.6;
+    const s=Math.sin(ai.phase*Math.PI*2);
+    const stroke=Math.pow(Math.max(s,0),1.5);
+    antL.rotation.x=-0.25+stroke*1.05; antR.rotation.x=-0.25+stroke*1.05;
+    if(s>0.95&&!ai.kicked){
+      ai.kicked=true;
+      tmpV.set(Math.sin(ai.yaw)*0.4,1,Math.cos(ai.yaw)*0.4).normalize();
+      ai.vel.addScaledVector(tmpV,2.6);
+    }
+    if(s<0.2) ai.kicked=false;
+    ai.vel.multiplyScalar(Math.pow(0.35,dt));
+    ai.vel.y-=0.55*dt;
+    ai.yaw+=dt*0.35*Math.sin(t*0.23+ai.seed);
+    g.position.addScaledVector(ai.vel,dt);
+    steerToCenter(g.position,ai.vel,0.06);
+    g.rotation.z=Math.sin(t*0.7+ai.seed)*0.08-ai.vel.x*0.05;
+    g.rotation.x=0.1+ai.vel.z*0.04;
+    if(organs.heart){
+      const b=1+0.3*Math.pow(Math.max(Math.sin(t*Math.PI*2*3.2),0),3);
+      organs.heart.scale.set(b,0.75*b,0.6*b);
+    }
+    if(organs.brood) organs.brood.position.y=Math.sin(t*1.1)*0.03;
+  };
+  g.userData.shellMat=shellMat;
+  return {group:g, update, shellMat};
+}
+
+/* ---- 6.2 草履虫：鞋底体 + 纤毛壳 + 伸缩泡，螺旋前进 ---- */
+function buildParamecium(){
+  const g=new THREE.Group();
+  const profile=[[0.02,-1.9],[0.5,-1.5],[0.78,-0.7],[0.85,0.2],[0.72,1.0],[0.5,1.6],[0.28,1.95],[0.02,2.05]]
+    .map(p=>new THREE.Vector2(p[0],p[1]));
+  const geo=new THREE.LatheGeometry(profile,32); geo.scale(1,1,0.62); geo.rotateX(Math.PI/2);
+  const body=new THREE.Mesh(geo,bioMat({color:0xa8dce8,rim:0x7ae0ff,opacity:0.3,fres:2.4,sss:0.8}));
+  body.renderOrder=4; g.add(body);
+  const ciliaGeo=geo.clone(); ciliaGeo.scale(1.08,1.08,1.08);
+  const cilia=new THREE.Mesh(ciliaGeo,ciliaMat()); cilia.renderOrder=5; g.add(cilia);
+  const vacMat=bioMat({color:0xd8f4ff,rim:0xffffff,opacity:0.35,fres:1.8,sss:1});
+  const vac1=new THREE.Mesh(new THREE.SphereGeometry(0.17,14,10),vacMat); vac1.position.set(0,0.1,1.3); vac1.renderOrder=3;
+  const vac2=vac1.clone(); vac2.position.set(0,0.1,-1.3); g.add(vac1,vac2);
+  const ai={ heading:new V3(rand(-1,1),0,rand(-1,1)).normalize(), speed:rand(2.0,2.8), turn:Math.random()>0.5?1:-1, seed:Math.random()*10 };
+  const update=(dt,t)=>{
+    ai.heading.applyAxisAngle(UP,dt*0.35*ai.turn);
+    if(g.position.length()>46) ai.heading.lerp(tmpV.copy(g.position).negate().normalize(),dt*0.8).normalize();
+    const pitch=Math.sin(t*0.8+ai.seed)*0.18;
+    tmpV.copy(ai.heading); tmpV.y=pitch; tmpV.normalize();
+    g.position.addScaledVector(tmpV,ai.speed*dt);
+    tmpQ.setFromUnitVectors(FWD,tmpV);
+    g.quaternion.copy(tmpQ);
+    g.rotateOnAxis(FWD,t*3.5+ai.seed); // 绕自身轴滚转 → 螺旋轨迹
+    const p=1+0.35*Math.sin(t*2.1+ai.seed);
+    vac1.scale.setScalar(p); vac2.scale.setScalar(1+0.35*Math.sin(t*2.1+ai.seed+2.5));
+  };
+  return {group:g,update};
+}
+
+/* ---- 6.3 变形虫：Simplex 噪声顶点形变伪足 ---- */
+function buildAmoeba(){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(
+    new THREE.SphereGeometry(1.6,96,64),
+    bioMat({color:0xbfe8d8,rim:0x9fffd8,opacity:0.35,fres:2.2,sss:1,noiseAmp:0.55,noiseFreq:0.75,noiseSpeed:0.35}));
+  body.renderOrder=4; g.add(body);
+  const nuc=new THREE.Mesh(new THREE.SphereGeometry(0.45,18,14),bioMat({color:0x6a9a8a,rim:0xc8ffe8,opacity:0.45,fres:2,sss:0.6}));
+  nuc.renderOrder=3; g.add(nuc);
+  const granules=makePoints(60,()=>{ const v=new V3().randomDirection().multiplyScalar(rand(0.2,1.2)); return v; },
+    pointsMat(0x88d8b8,0xd8f8e8,0.5,0.15,0.5));
+  granules.renderOrder=3; g.add(granules);
+  const ai={ dir:new V3(rand(-1,1),0,rand(-1,1)).normalize(), seed:Math.random()*10 };
+  const update=(dt,t)=>{
+    ai.dir.applyAxisAngle(UP,dt*0.1*Math.sin(t*0.1+ai.seed));
+    if(g.position.length()>44) ai.dir.lerp(tmpV.copy(g.position).negate().normalize(),dt*0.5).normalize();
+    g.position.addScaledVector(ai.dir,0.25*dt);
+    g.position.y+=Math.sin(t*0.4+ai.seed)*0.003;
+    const s=1+0.05*Math.sin(t*0.6+ai.seed);
+    g.scale.setScalar(s);
+  };
+  return {group:g,update};
+}
+
+/* ---- 6.4 轮虫：喇叭体 + 旋转纤毛冠漩涡 ---- */
+function buildRotifer(){
+  const g=new THREE.Group();
+  const profile=[[0.02,-1.6],[0.18,-1.3],[0.22,-0.6],[0.35,0.2],[0.6,0.8],[0.85,1.2],[0.95,1.45],[0.78,1.52]]
+    .map(p=>new THREE.Vector2(p[0],p[1]));
+  const body=new THREE.Mesh(new THREE.LatheGeometry(profile,32),
+    bioMat({color:0xc8e8f8,rim:0x7ae0ff,opacity:0.25,fres:2.4,sss:0.8,side:THREE.DoubleSide}));
+  body.renderOrder=4; g.add(body);
+  for(let i=0;i<2;i++){
+    const toe=new THREE.Mesh(new THREE.ConeGeometry(0.04,0.4,6),body.material);
+    toe.position.set(i?0.1:-0.1,-1.75,0); toe.rotation.x=Math.PI; toe.renderOrder=4; g.add(toe);
+  }
+  const ringMat=new THREE.ShaderMaterial({
+    uniforms:{ uTime:G.uTime, uColor:{value:new THREE.Color(0x59e0ff)} },
+    vertexShader:/* glsl */`void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader:/* glsl */`uniform vec3 uColor;uniform float uTime;
+      void main(){gl_FragColor=vec4(uColor*(1.2+0.4*sin(uTime*10.0)),0.85);}`,
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending });
+  const ring1=new THREE.Mesh(new THREE.TorusGeometry(0.78,0.025,8,40,4.6),ringMat);
+  const ring2=new THREE.Mesh(new THREE.TorusGeometry(0.55,0.02,8,36,4.2),ringMat);
+  ring1.position.y=1.52; ring2.position.y=1.56; ring1.rotation.x=Math.PI/2; ring2.rotation.x=Math.PI/2;
+  ring1.renderOrder=6; ring2.renderOrder=6; g.add(ring1,ring2);
+  const corona=makePoints(140,()=>{ const a=Math.random()*6.2831, r=rand(0.35,0.85);
+    return new V3(Math.cos(a)*r, rand(-0.08,0.12), Math.sin(a)*r); },
+    pointsMat(0x59e0ff,0xa0f0ff,0.8,0.05,0.7,true));
+  corona.position.y=1.52; corona.renderOrder=6; g.add(corona);
+  const ai={ seed:Math.random()*10, dir:new V3(rand(-1,1),0,rand(-1,1)).normalize() };
+  const update=(dt,t)=>{
+    ring1.rotation.z+=dt*12; ring2.rotation.z-=dt*16;
+    if(g.position.length()>42) ai.dir.lerp(tmpV.copy(g.position).negate().normalize(),dt*0.5).normalize();
+    g.position.addScaledVector(ai.dir,0.15*dt);
+    g.position.y+=Math.sin(t*0.5+ai.seed)*0.004;
+    g.rotation.z=Math.sin(t*0.3+ai.seed)*0.1;
+    const contract=1-0.15*Math.pow(Math.max(Math.sin(t*0.3+ai.seed),0),8);
+    g.scale.set(1,contract,1);
+  };
+  return {group:g,update};
+}
+
+/* ---- 6.5 团藻：实例化表面细胞 + 子群体 ---- */
+function buildVolvox(){
+  const g=new THREE.Group();
+  const shell=new THREE.Mesh(new THREE.SphereGeometry(2.3,32,24),
+    bioMat({color:0x68c878,rim:0xaaffcc,opacity:0.12,fres:3,sss:0.6,side:THREE.DoubleSide}));
+  shell.renderOrder=5; g.add(shell);
+  const cellMat=bioMat({color:0x48b858,rim:0xaaffcc,opacity:0.7,fres:2,sss:0.7});
+  const cells=new THREE.InstancedMesh(new THREE.SphereGeometry(0.085,8,6),cellMat,420);
+  for(let i=0;i<420;i++){
+    const y=1-(i/419)*2, r=Math.sqrt(Math.max(0,1-y*y)), th=i*2.39996;
+    tmpV.set(Math.cos(th)*r,y,Math.sin(th)*r).multiplyScalar(2.3);
+    tmpM.makeTranslation(tmpV.x,tmpV.y,tmpV.z); cells.setMatrixAt(i,tmpM);
+  }
+  cells.renderOrder=4; g.add(cells);
+  const dauMat=bioMat({color:0x58c868,rim:0xc8ffd8,opacity:0.45,fres:2.2,sss:0.8});
+  for(let i=0;i<4;i++){
+    const d=new THREE.Mesh(new THREE.SphereGeometry(rand(0.4,0.6),18,14),dauMat);
+    d.position.set(rand(-1,1),rand(-1,1),rand(-1,1)).multiplyScalar(0.8);
+    d.renderOrder=3; g.add(d);
+  }
+  const ai={ seed:Math.random()*10, dir:new V3(rand(-1,1),0,rand(-1,1)).normalize() };
+  const update=(dt,t)=>{
+    g.rotation.y+=dt*0.12; g.rotation.x+=dt*0.03;
+    if(g.position.length()>44) ai.dir.lerp(tmpV.copy(g.position).negate().normalize(),dt*0.4).normalize();
+    g.position.addScaledVector(ai.dir,0.3*dt);
+    g.position.y+=Math.sin(t*0.35+ai.seed)*0.004;
+  };
+  return {group:g,update};
+}
+
+/* ---- 6.6 硅藻（实例化玻璃壳）& 眼虫 ---- */
+const diatomStates=[];
+function buildDiatoms(){
+  const centricGeo=new THREE.CylinderGeometry(0.7,0.7,0.28,36);
+  const pennProfile=[[0.02,-1.4],[0.35,-1.0],[0.5,-0.3],[0.52,0.3],[0.35,1.0],[0.02,1.4]].map(p=>new THREE.Vector2(p[0],p[1]));
+  const pennGeo=new THREE.LatheGeometry(pennProfile,24); pennGeo.scale(1,1,0.3);
+  const im1=new THREE.InstancedMesh(centricGeo,glassMat(0xbfe8f0,0,1),8);
+  const im2=new THREE.InstancedMesh(pennGeo,glassMat(0xd8e8c0,1,1),7);
+  im1.renderOrder=4; im2.renderOrder=4;
+  im1.userData.info=SPECIES.diatom; im1.userData.isOrganismRoot=true;
+  im2.userData.info=SPECIES.diatom; im2.userData.isOrganismRoot=true;
+  [im1,im2].forEach(im=>{
+    for(let i=0;i<im.count;i++){
+      const a=Math.random()*6.2831, r=rand(16,46);
+      diatomStates.push({ im, i, pos:new V3(Math.cos(a)*r,rand(-24,24),Math.sin(a)*r),
+        rot:new THREE.Euler(rand(0,6),rand(0,6),rand(0,6)),
+        spin:new V3(rand(-0.2,0.2),rand(-0.2,0.2),rand(-0.2,0.2)), seed:Math.random()*10 });
+    }
+    organismRoots.push(im); pondScene.add(im);
+  });
+  const update=(dt,t)=>{
+    for(const s of diatomStates){
+      s.rot.x+=s.spin.x*dt; s.rot.y+=s.spin.y*dt; s.rot.z+=s.spin.z*dt;
+      s.pos.y+=Math.sin(t*0.3+s.seed)*0.004;
+      if(s.pos.length()>48) s.pos.multiplyScalar(0.999);
+      tmpQ.setFromEuler(s.rot);
+      tmpM.compose(s.pos,tmpQ,tmpV.set(1,1,1));
+      s.im.setMatrixAt(s.i,tmpM);
+    }
+    im1.instanceMatrix.needsUpdate=true; im2.instanceMatrix.needsUpdate=true;
+  };
+  organisms.push({group:im1,update});
+}
+function buildEuglena(){
+  const g=new THREE.Group();
+  const profile=[[0.02,-1.3],[0.3,-0.9],[0.45,-0.2],[0.4,0.5],[0.25,1.0],[0.08,1.3],[0.02,1.4]].map(p=>new THREE.Vector2(p[0],p[1]));
+  const body=new THREE.Mesh(new THREE.LatheGeometry(profile,24),
+    bioMat({color:0x58c060,rim:0xaaff90,opacity:0.45,fres:2.2,sss:0.8}));
+  body.renderOrder=4; g.add(body);
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(0.07,10,8),
+    bioMat({color:0xff3020,rim:0xff8060,opacity:0.9,fres:2,sss:0.5}));
+  eye.position.set(0.16,0.9,0.2); eye.renderOrder=5; g.add(eye);
+  const flagCurve=new THREE.CatmullRomCurve3([new V3(0,1.4,0),new V3(0,2.2,0),new V3(0,3.0,0),new V3(0,3.8,0)]);
+  const flag=new THREE.Mesh(new THREE.TubeGeometry(flagCurve,32,0.025,6),
+    bioMat({color:0x9fe8a0,rim:0xd8ffd0,opacity:0.6,fres:1.8,sss:0.5,flag:true}));
+  flag.renderOrder=5; g.add(flag);
+  const chlMat=bioMat({color:0x389848,rim:0x90ff90,opacity:0.5,fres:2,sss:0.6});
+  for(let i=0;i<5;i++){
+    const c=new THREE.Mesh(new THREE.SphereGeometry(0.14,10,8),chlMat);
+    c.scale.set(1,0.5,1); c.position.set(rand(-0.2,0.2),rand(-0.9,0.6),rand(-0.15,0.15));
+    c.renderOrder=3; g.add(c);
+  }
+  const ai={ dir:new V3(rand(-1,1),0.2,rand(-1,1)).normalize(), seed:Math.random()*10 };
+  const update=(dt,t)=>{
+    ai.dir.applyAxisAngle(UP,dt*0.5*Math.sin(t*0.4+ai.seed));
+    if(g.position.length()>46) ai.dir.lerp(tmpV.copy(g.position).negate().normalize(),dt*0.7).normalize();
+    tmpV.copy(ai.dir); tmpV.y+=Math.sin(t*1.2+ai.seed)*0.1; tmpV.normalize();
+    g.position.addScaledVector(tmpV,1.8*dt);
+    tmpQ.setFromUnitVectors(UP,tmpV); g.quaternion.slerp(tmpQ,0.1);
+  };
+  return {group:g,update};
+}
+
+/* ---- 6.7 环境：布朗颗粒 / 细菌 / 气泡 ---- */
+function buildEnvironment(){
+  // 数百悬浮有机颗粒（GPU 布朗运动 + 焦外光斑）
+  const dust=makePoints(700,()=>new V3(rand(-90,90),rand(-48,48),rand(-90,90)),
+    pointsMat(0xffd27a,0x59e0ff,1.4,0.7,0.4));
+  dust.renderOrder=1; pondScene.add(dust);
+  // 细菌（实例化小杆菌，翻滚运动）
+  const bactMat=bioMat({color:0xaad4c0,rim:0xd8ffe8,opacity:0.35,fres:2,sss:0.5});
+  const bact=new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.06,0.18,4,8),bactMat,90);
+  bact.renderOrder=2; pondScene.add(bact);
+  const bactStates=[];
+  for(let i=0;i<90;i++) bactStates.push({
+    pos:new V3(rand(-70,70),rand(-40,40),rand(-70,70)),
+    rot:new THREE.Euler(rand(0,6),rand(0,6),rand(0,6)),
+    spin:new V3(rand(-1,1),rand(-1,1),rand(-1,1)), seed:Math.random()*10 });
+  // 气泡（上升 + 摆动）
+  const bub=new THREE.InstancedMesh(new THREE.SphereGeometry(1,20,14),glassMat(0xcfe8ff,0,0.5),14);
+  bub.renderOrder=2; pondScene.add(bub);
+  const bubStates=[];
+  for(let i=0;i<14;i++) bubStates.push({
+    pos:new V3(rand(-60,60),rand(-45,45),rand(-60,60)), s:rand(0.15,0.5), v:rand(0.5,1.4), seed:Math.random()*10 });
+  const update=(dt,t)=>{
+    for(let i=0;i<90;i++){
+      const b=bactStates[i];
+      b.rot.x+=b.spin.x*dt; b.rot.y+=b.spin.y*dt;
+      b.pos.x+=Math.sin(t*0.8+b.seed)*0.01; b.pos.y+=Math.cos(t*0.6+b.seed*2)*0.008;
+      tmpQ.setFromEuler(b.rot); tmpM.compose(b.pos,tmpQ,tmpV.set(1,1,1));
+      bact.setMatrixAt(i,tmpM);
+    }
+    bact.instanceMatrix.needsUpdate=true;
+    for(let i=0;i<14;i++){
+      const b=bubStates[i];
+      b.pos.y+=b.v*dt; b.pos.x+=Math.sin(t*1.2+b.seed)*0.01;
+      if(b.pos.y>48){ b.pos.y=-48; b.pos.x=rand(-60,60); b.pos.z=rand(-60,60); }
+      tmpM.compose(b.pos,tmpQ.identity(),tmpV.set(b.s,b.s,b.s));
+      bub.setMatrixAt(i,tmpM);
+    }
+    bub.instanceMatrix.needsUpdate=true;
+  };
+  organisms.push({group:dust,update});
+}
+
+/* ---- 组装池塘生态 ---- */
+{
+  const d=buildDaphnia(true);
+  d.group.position.set(0,2,0); d.group.scale.setScalar(1.15);
+  hero=registerOrganism(d.group,SPECIES.daphnia,d.update);
+  hero.userData.shellMat=d.shellMat;
+  for(let i=0;i<2;i++){
+    const j=buildDaphnia(false); j.group.scale.setScalar(0.55); scatter(j.group,22,42);
+    registerOrganism(j.group,SPECIES.daphnia,j.update);
+  }
+  for(let i=0;i<4;i++){ const p=buildParamecium(); scatter(p.group); registerOrganism(p.group,SPECIES.paramecium,p.update); }
+  for(let i=0;i<2;i++){ const a=buildAmoeba(); scatter(a.group,14,36); registerOrganism(a.group,SPECIES.amoeba,a.update); }
+  for(let i=0;i<3;i++){ const r=buildRotifer(); scatter(r.group,16,40); registerOrganism(r.group,SPECIES.rotifer,r.update); }
+  for(let i=0;i<2;i++){ const v=buildVolvox(); scatter(v.group,20,44); registerOrganism(v.group,SPECIES.volvox,v.update); }
+  for(let i=0;i<6;i++){ const e=buildEuglena(); scatter(e.group,14,42); registerOrganism(e.group,SPECIES.euglena,e.update); }
+  buildDiatoms();
+  buildEnvironment();
+}
+
+/* ================================================================
+   7. Level 3 电子显微镜：细胞超微结构场景
+================================================================ */
+const organelleRoots = [];
+function registerOrganelle(group, info){
+  group.userData.info=info; group.userData.isOrganelleRoot=true;
+  group.traverse(o=>{ o.userData.organelleRoot=group; });
+  organelleRoots.push(group); cellScene.add(group);
+  return group;
+}
+const cellUpdaters=[];
+{
+  // 双层磷脂细胞膜（程序化磷脂头点阵）
+  const memMat=new THREE.ShaderMaterial({
+    uniforms:{ uTime:G.uTime, uColor:{value:new THREE.Color(0x2a8a9a)}, uEdge:{value:new THREE.Color(0x43e0e8)},
+      uOpacity:{value:0.08}, uHighlight:{value:0}, uBump:{value:0.3},
+      uNoiseAmp:{value:0},uNoiseFreq:{value:1},uNoiseSpeed:{value:0} },
+    vertexShader:BIO_VERT,
+    fragmentShader:/* glsl */`
+      uniform vec3 uColor,uEdge; uniform float uOpacity,uTime,uHighlight;
+      varying vec3 vN,vW; varying vec2 vUv;
+      void main(){
+        vec3 N=normalize(vN); vec3 V=normalize(cameraPosition-vW);
+        float fres=pow(1.0-abs(dot(N,V)),2.6);
+        vec3 q=normalize(vW)*22.0;
+        float heads=1.0-smoothstep(0.12,0.3,length(fract(q)-0.5));
+        vec3 col=uColor*(0.3+fres)+uEdge*fres*1.3+uEdge*heads*0.12;
+        col+=uEdge*uHighlight;
+        float alpha=uOpacity+fres*0.3+heads*0.05+uHighlight*0.1;
+        gl_FragColor=vec4(col,clamp(alpha,0.0,0.85));
+      }`,
+    transparent:true, depthWrite:false, side:THREE.DoubleSide });
+  const memOuter=new THREE.Mesh(new THREE.SphereGeometry(9,48,32),memMat);
+  const memInner=new THREE.Mesh(new THREE.SphereGeometry(8.7,48,32),memMat);
+  memOuter.renderOrder=8; memInner.renderOrder=8;
+  const membrane=new THREE.Group(); membrane.add(memOuter,memInner);
+  membrane.userData.isMembrane=true;
+  registerOrganelle(membrane,ORGANELLES.membrane);
+  membrane.userData.highlightMat=memMat;
+
+  // 细胞核：核膜 + 核孔阵列 + 染色质丝
+  const nucleus=new THREE.Group(); nucleus.position.set(-1.2,0.4,-0.5);
+  const nucEnv=new THREE.Mesh(new THREE.SphereGeometry(3.1,40,28),emMat(0x5a4a9a,0xa08aff,0.3,0.5));
+  nucEnv.renderOrder=5; nucleus.add(nucEnv);
+  const poreMat=emMat(0xc8a86a,0xffe0a0,0.85,0.4);
+  const pores=new THREE.InstancedMesh(new THREE.TorusGeometry(0.11,0.035,8,14),poreMat,130);
+  for(let i=0;i<130;i++){
+    const y=1-(i/129)*2, r=Math.sqrt(Math.max(0,1-y*y)), th=i*2.39996;
+    tmpV.set(Math.cos(th)*r,y,Math.sin(th)*r);
+    tmpQ.setFromUnitVectors(FWD,tmpV);
+    tmpM.compose(tmpV.clone().multiplyScalar(3.1),tmpQ,tmpV2.set(1,1,1));
+    pores.setMatrixAt(i,tmpM);
+  }
+  pores.renderOrder=6; nucleus.add(pores);
+  const chromMat=emMat(0x8a6ad8,0xd0b0ff,0.5,0.3);
+  for(let c=0;c<5;c++){
+    const pts=[]; let p=new V3().randomDirection().multiplyScalar(rand(0.5,2));
+    for(let k=0;k<7;k++){ pts.push(p.clone()); p.add(new V3().randomDirection().multiplyScalar(rand(0.6,1.1))); p.clampLength(0,2.5); }
+    const tube=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,0.05,6),chromMat);
+    tube.renderOrder=4; nucleus.add(tube);
+  }
+  registerOrganelle(nucleus,ORGANELLES.nucleus);
+  nucleus.userData.highlightMat=nucEnv.material;
+
+  // 线粒体：透明外膜 + 内部嵴折叠 + 能量脉冲
+  const mitoGroup=new THREE.Group();
+  const mitoOuterMat=emMat(0xb87838,0xffc070,0.32,0.7);
+  const cristaMat=emMat(0xe8a048,0xffe0a0,0.75,0.5);
+  const mitoPositions=[[3.6,1.2,2.2],[-3.8,-1.8,2.8],[2.2,-2.6,-3.4],[-2.6,2.8,-3.2],[4.2,-0.6,-1.8]];
+  mitoPositions.forEach((mp,idx)=>{
+    const m=new THREE.Group(); m.position.set(mp[0],mp[1],mp[2]);
+    m.rotation.set(rand(0,3),rand(0,3),rand(0,3));
+    const outer=new THREE.Mesh(new THREE.CapsuleGeometry(0.6,1.5,8,18),mitoOuterMat);
+    outer.renderOrder=5; m.add(outer);
+    for(let c=0;c<6;c++){
+      const crista=new THREE.Mesh(new THREE.BoxGeometry(0.72,0.055,0.5),cristaMat);
+      crista.position.set(c%2?0.18:-0.18, -0.75+c*0.3, 0);
+      crista.rotation.z=c%2?-0.15:0.15;
+      crista.renderOrder=4; m.add(crista);
+    }
+    mitoGroup.add(m);
+  });
+  registerOrganelle(mitoGroup,ORGANELLES.mito);
+  mitoGroup.userData.highlightMat=mitoOuterMat;
+  cellUpdaters.push((dt,t)=>{ cristaMat.uniforms.uOpacity.value=0.6+0.25*Math.sin(t*2.2); });
+
+  // 粗面内质网：层叠波动膜囊 + 核糖体微粒
+  const rer=new THREE.Group(); rer.position.set(2.6,0.6,-1.4); rer.rotation.y=-0.5;
+  // RER 膜囊：顶点波动的层叠扁平囊
+  const sheetMat=new THREE.ShaderMaterial({
+    uniforms:{ uTime:G.uTime, uColor:{value:new THREE.Color(0x3a7a8a)}, uEdge:{value:new THREE.Color(0x70d8e8)},
+      uOpacity:{value:0.45}, uHighlight:{value:0}, uBump:{value:0.5},
+      uNoiseAmp:{value:0},uNoiseFreq:{value:1},uNoiseSpeed:{value:0} },
+    vertexShader:/* glsl */`
+      uniform float uTime;
+      varying vec3 vN,vW; varying vec2 vUv;
+      void main(){
+        vec3 p=position;
+        p.z+=sin(p.x*2.0+uTime*0.4)*0.15+sin(p.y*3.0)*0.08;
+        vec4 wp=modelMatrix*vec4(p,1.0);
+        vW=wp.xyz; vN=normalize(mat3(modelMatrix)*normal); vUv=uv;
+        gl_Position=projectionMatrix*viewMatrix*wp;
+      }`,
+    fragmentShader:EM_FRAG,
+    transparent:true, depthWrite:false, side:THREE.DoubleSide });
+  for(let i=0;i<4;i++){
+    const sheet=new THREE.Mesh(new THREE.PlaneGeometry(3.6,1.7,24,8),sheetMat);
+    sheet.position.y=i*0.38-0.6; sheet.rotation.x=-0.35;
+    sheet.renderOrder=4; rer.add(sheet);
+  }
+  const riboMat=emMat(0xd8c878,0xfff0b0,0.9,0.3);
+  const ribos=new THREE.InstancedMesh(new THREE.SphereGeometry(0.05,6,5),riboMat,240);
+  for(let i=0;i<240;i++){
+    const layer=i%4;
+    tmpV.set(rand(-1.7,1.7), layer*0.38-0.6+rand(-0.7,0.7), rand(-0.1,0.1)+0.12);
+    tmpM.makeTranslation(tmpV.x,tmpV.y,tmpV.z); ribos.setMatrixAt(i,tmpM);
+  }
+  ribos.renderOrder=5; rer.add(ribos);
+  registerOrganelle(rer,ORGANELLES.rer);
+  rer.userData.highlightMat=sheetMat;
+
+  // 高尔基体：扁平囊堆叠 + 出芽小泡
+  const golgi=new THREE.Group(); golgi.position.set(-3.4,-1.2,2.2); golgi.rotation.set(0.4,0.6,0.2);
+  const golgiMat=emMat(0x8a5aaa,0xd0a0ff,0.55,0.5);
+  for(let i=0;i<5;i++){
+    const r=1.45-i*0.14;
+    const c=new THREE.Mesh(new THREE.TorusGeometry(r,0.16,10,40,4.6),golgiMat);
+    c.scale.y=0.35; c.position.y=i*0.3-0.6; c.rotation.x=Math.PI/2; c.rotation.z=i*0.15;
+    c.renderOrder=4; golgi.add(c);
+  }
+  const vesMat=emMat(0xb07ad8,0xe8c8ff,0.6,0.4);
+  for(let i=0;i<8;i++){
+    const v=new THREE.Mesh(new THREE.SphereGeometry(rand(0.1,0.2),10,8),vesMat);
+    const a=rand(0,6.28); v.position.set(Math.cos(a)*rand(1.4,1.9),rand(-0.7,0.9),Math.sin(a)*rand(1.4,1.9));
+    v.renderOrder=5; golgi.add(v);
+  }
+  registerOrganelle(golgi,ORGANELLES.golgi);
+  golgi.userData.highlightMat=golgiMat;
+
+  // 微管细胞骨架
+  const cyto=new THREE.Group();
+  const tubMat=emMat(0x2a9aa8,0x60e8f0,0.35,0.3);
+  for(let i=0;i<12;i++){
+    const a=new V3().randomDirection(), b=new V3().randomDirection();
+    a.multiplyScalar(8); b.multiplyScalar(8);
+    const curve=new THREE.CatmullRomCurve3([a,a.clone().lerp(b,0.5).add(new V3().randomDirection().multiplyScalar(1.5)),b]);
+    const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,24,0.035,6),tubMat);
+    tube.renderOrder=3; cyto.add(tube);
+  }
+  registerOrganelle(cyto,ORGANELLES.cyto);
+  cyto.userData.highlightMat=tubMat;
+
+  // ATP 能量粒子 + 漂浮蛋白微粒
+  const atp=makePoints(260,()=>new V3().randomDirection().multiplyScalar(rand(1,7.5)),
+    pointsMat(0xffd860,0xa0ff90,1.2,0.8,0.65));
+  atp.renderOrder=6; cellScene.add(atp);
+  const prot=makePoints(200,()=>new V3().randomDirection().multiplyScalar(rand(1,8)),
+    pointsMat(0x43e0e8,0x8a7aff,0.7,0.5,0.35));
+  prot.renderOrder=6; cellScene.add(prot);
+
+  // 细胞器缓慢漂移动画
+  cellUpdaters.push((dt,t)=>{
+    nucleus.rotation.y+=dt*0.05;
+    mitoGroup.children.forEach((m,i)=>{ m.rotation.y+=dt*0.1*(i%2?1:-1); m.position.y+=Math.sin(t*0.5+i)*0.002; });
+    golgi.rotation.z=0.2+Math.sin(t*0.3)*0.05;
+    rer.rotation.y=-0.5+Math.sin(t*0.2)*0.04;
+    membrane.rotation.y+=dt*0.02;
+  });
+}
+
+/* ================================================================
+   8. 交互：拾取 / 锁定 / 层级 / 跨尺度过渡
+================================================================ */
+const raycaster=new THREE.Raycaster();
+const mouse=new THREE.Vector2(2,2); // 初始置于屏外，避免幻影悬停
+const followPrev=new V3();
+let mouseX=0,mouseY=0,downX=0,downY=0,frame=0;
+
+const cardEl=document.getElementById('card');
+const tooltipEl=document.getElementById('tooltip');
+const levelTextEl=document.getElementById('level-text');
+const scaleLineEl=document.getElementById('scale-line');
+const scaleLabelEl=document.getElementById('scale-label');
+const fpsEl=document.getElementById('fps');
+
+function setModeTarget(m){
+  state.modeTarget=m;
+  document.body.dataset.mode=String(m);
+  document.querySelectorAll('#mode-row button').forEach(b=>{
+    b.classList.toggle('active',Number(b.dataset.mode)===m || (m===3&&b.dataset.mode==='3'));
+  });
+}
+function showCard(info, actions=[], legend=null){
+  let html=`<button class="close" data-action="close">✕</button>
+    <div class="tag">${info.tag||''}</div>
+    <h2>${info.name}</h2><div class="latin">${info.latin}</div>
+    <div class="size">大小 ${info.size}</div><p>${info.desc}</p>`;
+  if(legend){
+    html+=`<div class="legend">${legend.map(l=>`<div><i style="background:${l.c}"></i>${l.t}</div>`).join('')}</div>`;
+  }
+  if(actions.length){
+    html+=`<div class="actions">${actions.map(a=>`<button data-action="${a.action}">${a.label}</button>`).join('')}</div>`;
+  }
+  cardEl.innerHTML=html;
+  cardEl.classList.add('open');
+}
+function hideCard(){ cardEl.classList.remove('open'); }
+
+function heroCard(){
+  if(state.level>=2){
+    showCard(SPECIES.daphnia,[
+      {action:'cell',label:'进入细胞超微结构 →'},
+      {action:'unlock',label:'解除锁定'}
+    ],[
+      {c:'#ff6a5a',t:'心脏 · 3–5 Hz 搏动'},
+      {c:'#1d2733',t:'复眼 · 小眼晶体阵列'},
+      {c:'#4fae5c',t:'消化道 · 蠕动波'},
+      {c:'#e8b45a',t:'育儿囊 · 孤雌生殖胚胎'}
+    ]);
+  }else{
+    showCard(SPECIES.daphnia,[
+      {action:'dive',label:'深入内部解剖 →'},
+      {action:'unlock',label:'解除锁定'}
+    ]);
+  }
+}
+
+function lock(org, dur=1.2){
+  state.locked=org;
+  controls.autoRotate=false;
+  org.getWorldPosition(followPrev);
+  const isHero=org===hero;
+  const dist=isHero?16:10;
+  const startT=controls.target.clone(), startC=camera.position.clone();
+  const endT=followPrev.clone();
+  const dir=startC.clone().sub(startT).normalize();
+  const endC=endT.clone().addScaledVector(dir,dist);
+  tween(dur,k=>{
+    controls.target.lerpVectors(startT,endT,k);
+    camera.position.lerpVectors(startC,endC,k);
+  });
+  controls.minDistance=isHero?1.5:3;
+  controls.maxDistance=80;
+  if(isHero) heroCard(); else showCard(org.userData.info,[{action:'unlock',label:'解除锁定'}]);
+}
+function unlock(){
+  if(state.locked&&state.locked.userData.instanceRef){
+    pondScene.remove(state.locked); // 清理实例锚点
+  }
+  state.locked=null; state.hover=null;
+  controls.autoRotate=true;
+  controls.minDistance=5; controls.maxDistance=240;
+  hideCard(); tooltipEl.style.opacity=0;
+}
+// 实例化生物（硅藻）：以被点击实例的位置创建跟随锚点
+function lockInstance(im, instanceId, info){
+  const anchor=new THREE.Object3D();
+  im.getMatrixAt(instanceId,tmpM);
+  anchor.position.setFromMatrixPosition(tmpM);
+  anchor.userData.info=info;
+  anchor.userData.instanceRef={im,instanceId};
+  pondScene.add(anchor);
+  lock(anchor);
+}
+function dollyTo(dist,dur=1.4){
+  const off=camera.position.clone().sub(controls.target);
+  const from=off.length(); off.normalize();
+  tween(dur,k=>{
+    const d=lerp(from,dist,k);
+    camera.position.copy(controls.target).addScaledVector(off,d);
+  });
+}
+
+// 跨尺度过渡：景深模糊 + 扫描线扫掠，中点无缝换场景
+let TRANS_DUR=1.8;
+function startTransition(midFn){
+  if(state.transitioning) return;
+  state.transitioning=true; controls.enabled=false;
+  let swapped=false;
+  tween(TRANS_DUR,(ek,k)=>{
+    gradePass.uniforms.uTrans.value=Math.sin(k*Math.PI);
+    gradePass.uniforms.uTransPos.value=k;
+    if(k>=0.5&&!swapped){ swapped=true; midFn(); }
+  },()=>{
+    gradePass.uniforms.uTrans.value=0;
+    state.transitioning=false; controls.enabled=true; state.cooldown=2.0;
+  },k=>k);
+}
+function swapToCell(){
+  activeScene=cellScene; renderPass.scene=cellScene; bokehPass.scene=cellScene;
+  if(state.locked&&state.locked.userData.instanceRef) pondScene.remove(state.locked);
+  state.scene='cell'; state.level=3; state.locked=null; state.hover=null;
+  camera.position.set(0,4,26); controls.target.set(0,0,0);
+  controls.minDistance=2.2; controls.maxDistance=46; controls.autoRotate=false;
+  hideCard(); tooltipEl.style.opacity=0;
+  setModeTarget(3);
+}
+function enterCell(){
+  if(state.transitioning||state.scene==='cell') return;
+  state.prevMode=state.modeTarget===3?0:state.modeTarget;
+  state.level=3;
+  startTransition(swapToCell);
+}
+function swapToPond(mode, overview=false){
+  activeScene=pondScene; renderPass.scene=pondScene; bokehPass.scene=pondScene;
+  state.scene='pond'; state.hover=null;
+  setModeTarget(mode);
+  controls.autoRotate=overview;
+  if(overview){
+    if(state.locked&&state.locked.userData.instanceRef) pondScene.remove(state.locked);
+    state.locked=null; state.level=1;
+    camera.position.set(0,14,132); controls.target.set(0,0,0);
+    controls.minDistance=5; controls.maxDistance=240;
+    hideCard();
+  }else{
+    hero.getWorldPosition(followPrev);
+    state.locked=hero; state.level=2;
+    const dir=camera.position.clone().sub(controls.target).normalize();
+    controls.target.copy(followPrev);
+    camera.position.copy(followPrev).addScaledVector(dir,6.5);
+    controls.minDistance=1.5; controls.maxDistance=80;
+    heroCard();
+  }
+  tooltipEl.style.opacity=0;
+}
+function returnToPond(mode){
+  if(state.transitioning||state.scene==='pond') return;
+  startTransition(()=>swapToPond(mode,false));
+}
+function resetView(){
+  if(state.transitioning) return;
+  if(state.scene==='cell'){
+    startTransition(()=>swapToPond(0,true));
+  }else{
+    unlock();
+    const startC=camera.position.clone(), startT=controls.target.clone();
+    const endC=new V3(0,14,132), endT=new V3(0,0,0);
+    tween(1.4,k=>{
+      camera.position.lerpVectors(startC,endC,k);
+      controls.target.lerpVectors(startT,endT,k);
+    });
+  }
+}
+
+// 卡片按钮事件委托
+cardEl.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-action]'); if(!btn) return;
+  const a=btn.dataset.action;
+  if(a==='close') hideCard();
+  else if(a==='unlock') unlock();
+  else if(a==='dive'){ dollyTo(7.0,1.6); }
+  else if(a==='cell') enterCell();
+  else if(a==='species') heroCard();
+  else if(a==='reset') resetView();
+});
+
+// HUD 按钮
+document.querySelectorAll('#mode-row button').forEach(b=>{
+  b.addEventListener('click',()=>{
+    const m=Number(b.dataset.mode);
+    if(state.transitioning) return;
+    if(state.scene==='cell'){
+      if(m===3) return;
+      returnToPond(m);
+    }else{
+      if(m===3){ enterCell(); }
+      else setModeTarget(m);
+    }
+  });
+});
+document.getElementById('btn-reset').addEventListener('click',resetView);
+document.getElementById('btn-daphnia').addEventListener('click',()=>{
+  if(state.transitioning) return;
+  if(state.scene==='cell') returnToPond(state.prevMode);
+  else lock(hero);
+});
+window.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if(state.scene==='cell') returnToPond(state.prevMode);
+    else unlock();
+  }
+  if(e.key==='r'||e.key==='R') resetView();
+});
+
+// 指针拾取
+function setMouse(e){
+  mouseX=e.clientX; mouseY=e.clientY;
+  mouse.x=(e.clientX/innerWidth)*2-1;
+  mouse.y=-(e.clientY/innerHeight)*2+1;
+}
+renderer.domElement.addEventListener('pointermove',setMouse);
+renderer.domElement.addEventListener('pointerdown',e=>{ downX=e.clientX; downY=e.clientY; });
+// 双击检测：基于 click 时序手动判定（不依赖原生 dblclick 合成，跨环境更稳健）
+let lastClickT=0, lastClickX=0, lastClickY=0;
+function handleDouble(e){
+  if(state.transitioning||state.scene==='cell') return;
+  setMouse(e);
+  raycaster.setFromCamera(mouse,camera);
+  const hits=raycaster.intersectObjects(organismRoots,true);
+  if(hits.length){
+    let o=hits[0].object;
+    while(o&&!o.userData.isOrganismRoot) o=o.parent;
+    if(o){
+      if(o.isInstancedMesh&&hits[0].instanceId!==undefined) lockInstance(o,hits[0].instanceId,o.userData.info);
+      else lock(o);
+      return;
+    }
+  }
+  if(state.locked) unlock();
+}
+renderer.domElement.addEventListener('click',e=>{
+  if(state.transitioning) return;
+  if(Math.hypot(e.clientX-downX,e.clientY-downY)>6) return;
+  const now=performance.now();
+  const isDbl=(now-lastClickT<350)&&Math.hypot(e.clientX-lastClickX,e.clientY-lastClickY)<8;
+  lastClickT=now; lastClickX=e.clientX; lastClickY=e.clientY;
+  if(isDbl){ lastClickT=0; handleDouble(e); return; }
+  setMouse(e);
+  raycaster.setFromCamera(mouse,camera);
+  if(state.scene==='cell'){
+    const hits=raycaster.intersectObjects(organelleRoots,true);
+    if(hits.length){
+      // 优先选择膜以内的细胞器
+      let pick=null;
+      for(const h of hits){
+        let o=h.object; while(o&&!o.userData.isOrganelleRoot) o=o.parent;
+        if(o&&!o.userData.isMembrane){ pick=o; break; }
+        if(o&&!pick) pick=o;
+      }
+      if(pick){
+        showCard(pick.userData.info,[{action:'reset',label:'返回宏观视野'}]);
+      }
+    }
+  }else if(state.level>=2&&state.locked===hero){
+    const hits=raycaster.intersectObjects(heroOrganMeshes,true);
+    if(hits.length){
+      let o=hits[0].object; while(o&&!o.userData.info) o=o.parent;
+      if(o) showCard(o.userData.info,[{action:'species',label:'← 返回水蚤档案'},{action:'cell',label:'进入细胞超微结构 →'}]);
+    }
+  }
+});
+
+// 悬停高亮（Level 2 器官 / Level 3 细胞器）
+function updateHover(){
+  let target=null;
+  raycaster.setFromCamera(mouse,camera);
+  if(state.scene==='cell'){
+    const hits=raycaster.intersectObjects(organelleRoots,true);
+    for(const h of hits){
+      let o=h.object; while(o&&!o.userData.isOrganelleRoot) o=o.parent;
+      if(o&&!o.userData.isMembrane){ target=o; break; }
+    }
+  }else if(state.level>=2&&state.locked===hero){
+    const hits=raycaster.intersectObjects(heroOrganMeshes,true);
+    if(hits.length){
+      let o=hits[0].object; while(o&&!o.userData.info) o=o.parent;
+      target=o;
+    }
+  }
+  if(target!==state.hover){
+    state.hover=target;
+    if(target){
+      tooltipEl.textContent=target.userData.info.name;
+      tooltipEl.style.opacity=1;
+      renderer.domElement.style.cursor='pointer';
+    }else{
+      tooltipEl.style.opacity=0;
+      renderer.domElement.style.cursor='default';
+    }
+  }
+  if(target){
+    tooltipEl.style.left=(mouseX+14)+'px';
+    tooltipEl.style.top=(mouseY+10)+'px';
+  }
+}
+function updateHighlights(dt){
+  const k=Math.min(1,dt*8);
+  for(const m of heroOrganMeshes){
+    const mat=m.userData.highlightMat;
+    if(mat) mat.uniforms.uHighlight.value=lerp(mat.uniforms.uHighlight.value, state.hover===m?1:0, k);
+  }
+  for(const o of organelleRoots){
+    const mat=o.userData.highlightMat;
+    if(mat) mat.uniforms.uHighlight.value=lerp(mat.uniforms.uHighlight.value, state.hover===o?1:0, k);
+  }
+}
+
+/* ================================================================
+   9. HUD：层级 / 倍率 / 动态比例尺
+================================================================ */
+const SCALE_LADDER=[2e6,1e6,5e5,2e5,1e5,5e4,2e4,1e4,5e3,2e3,1e3,500,200,100,50,20,10]; // nm
+function fmtScale(nm){
+  if(nm>=1e6) return (nm/1e6)+' mm';
+  if(nm>=1000) return (nm/1000)+' μm';
+  return nm+' nm';
+}
+let hudTimer=0, fpsFrames=0, fpsTime=0;
+function updateHUD(dt){
+  fpsFrames++; fpsTime+=dt;
+  if(fpsTime>=0.5){ fpsEl.textContent=Math.round(fpsFrames/fpsTime)+' FPS'; fpsFrames=0; fpsTime=0; }
+  hudTimer+=dt;
+  if(hudTimer<0.12) return;
+  hudTimer=0;
+  const dist=camera.position.distanceTo(controls.target);
+  let mag, levelName, umPerUnit;
+  if(state.scene==='cell'){
+    mag=clamp(10000*(26/dist),10000,100000);
+    levelName='电子显微镜'; umPerUnit=1.25;
+  }else if(state.locked===hero&&dist<14){
+    mag=clamp(400*(14/dist),400,2000);
+    levelName='共聚焦解剖'; umPerUnit=300;
+  }else{
+    mag=clamp(40*(140/dist),40,400);
+    levelName='光学显微镜'; umPerUnit=300;
+  }
+  state.mag=Math.round(mag);
+  levelTextEl.textContent=`${levelName} · ${Math.round(mag).toLocaleString()}x`;
+  // 动态比例尺：按当前投影比例选择合适刻度
+  const ppu=(renderer.domElement.clientHeight*0.5)/(Math.tan(camera.fov*Math.PI/360)*dist);
+  const nmPerUnit=umPerUnit*1000;
+  let chosen=SCALE_LADDER[0], width=(SCALE_LADDER[0]/nmPerUnit)*ppu;
+  for(const nm of SCALE_LADDER){
+    const w=(nm/nmPerUnit)*ppu;
+    if(w<=170){ chosen=nm; width=w; break; } // 取最大可容纳刻度
+  }
+  if(width<20) width=20;
+  scaleLineEl.style.width=Math.round(width)+'px';
+  scaleLabelEl.textContent=fmtScale(chosen);
+}
+
+/* ================================================================
+   10. 主循环
+================================================================ */
+const clock={ last:0 };
+let elapsed=0, shellFade=1;
+const modeBloom=[0.85,0.22,0.5,0.7], modeVig=[0.55,0.22,0.45,0.6], modeCA=[0.0016,0.001,0.0014,0.0012];
+
+function animate(now){
+  // 以 rAF 时间戳驱动 dt（真实浏览器与虚拟时间环境均稳定）
+  const dt=clamp((now-clock.last)/1000,0.0001,0.05);
+  clock.last=now;
+  elapsed+=dt; frame++;
+  G.uTime.value=elapsed;
+  state.cooldown=Math.max(0,state.cooldown-dt);
+  updateTweens(dt);
+
+  // 光学模式平滑过渡
+  G.uMode.value=lerp(G.uMode.value,state.modeTarget,Math.min(1,dt*3));
+  const mw=[clamp(G.uMode.value,0,1),clamp(G.uMode.value-1,0,1),clamp(G.uMode.value-2,0,1)];
+  const mixMode=(arr)=>lerp(lerp(lerp(arr[0],arr[1],mw[0]),arr[2],mw[1]),arr[3],mw[2]);
+  bloomPass.strength=mixMode(modeBloom);
+  gradePass.uniforms.uVig.value=mixMode(modeVig);
+  gradePass.uniforms.uCA.value=mixMode(modeCA)+(state.level===2?0.0006:0);
+  gradePass.uniforms.uTime.value=elapsed;
+
+  if(!state.transitioning){
+    controls.update();
+    // 锁定跟随：相机与目标同步平移
+    if(state.locked&&state.scene==='pond'){
+      if(state.locked.userData.instanceRef){
+        const ref=state.locked.userData.instanceRef;
+        ref.im.getMatrixAt(ref.instanceId,tmpM);
+        tmpV.setFromMatrixPosition(tmpM);
+        state.locked.position.copy(tmpV);
+      }else{
+        state.locked.getWorldPosition(tmpV);
+      }
+      tmpV2.copy(tmpV).sub(followPrev);
+      camera.position.add(tmpV2);
+      controls.target.add(tmpV2);
+      followPrev.copy(tmpV);
+      controls.target.lerp(tmpV,0.08);
+    }
+    // 层级判定与跨尺度触发
+    const dist=camera.position.distanceTo(controls.target);
+    if(state.scene==='pond'){
+      if(state.locked===hero){
+        state.level=dist<14?2:1;
+        if(state.level===2&&dist<2.7&&state.cooldown<=0) enterCell();
+        if(frame%20===0&&state.locked===hero&&cardEl.classList.contains('open')){
+          // 层级变化时刷新档案卡
+          const hasDive=cardEl.querySelector('[data-action="dive"]');
+          if(state.level>=2&&hasDive) heroCard();
+          if(state.level===1&&!hasDive&&cardEl.querySelector('[data-action="cell"]')) heroCard();
+        }
+      }else state.level=1;
+    }else{
+      state.level=3;
+      if(dist>44&&state.cooldown<=0) returnToPond(state.prevMode);
+    }
+  }
+
+  // 水蚤甲壳：Level 2 剖面淡出
+  const fadeTarget=(state.scene==='pond'&&state.locked===hero&&state.level>=2)?0.1:1;
+  shellFade=lerp(shellFade,fadeTarget,Math.min(1,dt*3));
+  if(hero&&hero.userData.shellMat) hero.userData.shellMat.uniforms.uFade.value=shellFade;
+
+  // 场景生物更新
+  if(state.scene==='pond'){ for(const o of organisms) o.update(dt,elapsed); }
+  else{ for(const u of cellUpdaters) u(dt,elapsed); }
+
+  // 悬停拾取（节流）
+  if(!state.transitioning&&frame%3===0) updateHover();
+  updateHighlights(dt);
+
+  // 景深：焦平面跟随目标，光圈随层级变化
+  const dist=camera.position.distanceTo(controls.target);
+  bokehPass.uniforms['focus'].value=dist;
+  bokehPass.uniforms['aperture'].value=state.level===1?0.0001:(state.level===2?0.00025:0.0002);
+  bokehPass.uniforms['maxblur'].value=0.0045+gradePass.uniforms.uTrans.value*0.01;
+
+  updateHUD(dt);
+  composer.render();
+
+  if(!window.__booted){
+    window.__booted=true;
+    document.getElementById('loader').classList.add('hide');
+  }
+}
+renderer.setAnimationLoop(animate);
+
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  composer.setSize(innerWidth,innerHeight);
+  bokehPass.uniforms['aspect'].value=camera.aspect;
+});
+
+document.getElementById('obj-count').textContent='标本 '+organismRoots.length+' 号 · 颗粒 700';
+
+// 深链直达：#view=lock 锁定水蚤 / #view=anat 解剖层级 / #view=cell 电镜层级 / #mode=1 明场；&fast 瞬时运镜
+{
+  const hp=new URLSearchParams(location.hash.slice(1));
+  const FAST=hp.has('fast');
+  if(FAST) TRANS_DUR=0.01;
+  const m=hp.get('mode');
+  if(m!==null&&['0','1','2'].includes(m)) setModeTarget(Number(m));
+  const view=hp.get('view');
+  if(view==='lock') lock(hero, FAST?0.01:1.2);
+  if(view==='anat'){ lock(hero, FAST?0.01:1.2); dollyTo(7.0, FAST?0.01:1.6); }
+  if(view==='cell') enterCell();
+}
+</script>
+</body>
+</html>
